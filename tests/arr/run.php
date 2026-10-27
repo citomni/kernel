@@ -23,8 +23,9 @@ use CitOmni\Kernel\Tests\Fixtures\TraversableEnumFixture;
 /*
  * Isolated suite for \CitOmni\Kernel\Arr: enum cases survive normalizeConfig()
  * as the same instance, an enum root is rejected, other value types keep their
- * conversion, mergeAssocLastWins() treats enums like scalars, and the
- * var_export() format used by App::writeCacheAtomically() round-trips them.
+ * conversion, mergeAssocLastWins() treats enums like scalars and keeps an
+ * associative array that an empty array is merged into, and the var_export()
+ * format used by App::writeCacheAtomically() round-trips enum cases.
  *
  * Usage:
  *   php tests/arr/run.php
@@ -196,6 +197,51 @@ test('layered normalizeConfig() and mergeAssocLastWins() keep enum cases', stati
 	$cfg = Arr::mergeAssocLastWins($cfg, Arr::normalizeConfig((object)['image' => (object)['fit' => PureEnumFixture::Contain]]));
 	$cfg = Arr::mergeAssocLastWins($cfg, Arr::normalizeConfig(['image' => ['quality' => 70]]));
 	check($cfg === ['image' => ['format' => BackedEnumFixture::Webp, 'fit' => PureEnumFixture::Contain, 'quality' => 70]], 'layered normalize + merge keeps enums');
+});
+
+
+// ----------------------------------------------------------------
+// Merge: an empty array
+// ----------------------------------------------------------------
+
+test('mergeAssocLastWins() keeps an associative array that an empty array is merged into, at any depth', static function (): void {
+	$profiles = ['image' => ['storage' => 'public'], 'file' => ['storage' => 'public']];
+	$m = Arr::mergeAssocLastWins(['upload' => ['profiles' => $profiles, 'file_mode' => 0644]], ['upload' => ['profiles' => []]]);
+	check($m === ['upload' => ['profiles' => $profiles, 'file_mode' => 0644]], 'merge: [] keeps upload.profiles');
+
+	$m = Arr::mergeAssocLastWins(['a' => ['b' => ['c' => ['d' => 1]]]], ['a' => ['b' => ['c' => []]]]);
+	check($m === ['a' => ['b' => ['c' => ['d' => 1]]]], 'merge: [] keeps a.b.c');
+
+	$m = Arr::mergeAssocLastWins(['gapped' => [10 => 'ten', 20 => 'twenty']], ['gapped' => []]);
+	check($m === ['gapped' => [10 => 'ten', 20 => 'twenty']], 'merge: [] keeps gapped, an array with integer keys that is not a list');
+});
+
+test('mergeAssocLastWins() lets an empty array replace every other value, also an associative array under an integer key, and add a missing key', static function (): void {
+	$m = Arr::mergeAssocLastWins(
+		['methods' => ['GET', 'POST'], 'name' => 'x', 'nothing' => null, 'empty' => [], 'kept' => 1],
+		['methods' => [], 'name' => [], 'nothing' => [], 'empty' => [], 'added' => []]
+	);
+	check($m === ['methods' => [], 'name' => [], 'nothing' => [], 'empty' => [], 'kept' => 1, 'added' => []], 'merge: [] replaces a list, a scalar, null and [], and adds a missing key');
+
+	$m = Arr::mergeAssocLastWins([10 => ['a' => 1]], [10 => []]);
+	check($m === [10 => []], 'merge: [] replaces an associative array under an integer key, as any value does there');
+});
+
+// The layer that declares the array comes first, between and last; the two layers with
+// entries keep their order, so the result must be the same each time.
+test('a layer that declares an associative array as [] gives the same result wherever it comes', static function (): void {
+	$declares = ['upload' => ['profiles' => [], 'dir_mode' => 0755]];
+	$first    = ['upload' => ['profiles' => ['image' => ['storage' => 'public']]]];
+	$second   = ['upload' => ['profiles' => ['avatar' => ['storage' => 'private']]]];
+	$expected = ['image' => ['storage' => 'public'], 'avatar' => ['storage' => 'private']];
+	$merge    = static fn (array ...$layers): array => \array_reduce($layers, Arr::mergeAssocLastWins(...), []);
+
+	check($merge($declares, $first, $second)['upload']['profiles'] === $expected, 'declared first: the entries of both later layers');
+	check($merge($first, $declares, $second)['upload']['profiles'] === $expected, 'declared between them: the entries of both');
+
+	$last = $merge($first, $second, $declares);
+	check($last['upload']['profiles'] === $expected, 'declared last: the entries of both earlier layers');
+	check($last['upload']['dir_mode'] === 0755, 'declared last: its other key is merged in');
 });
 
 

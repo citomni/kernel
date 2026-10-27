@@ -21,7 +21,8 @@ namespace CitOmni\Kernel;
  *
  * Responsibilities:
  * - Deterministic "last-wins" merge for configuration arrays.
- *   1) Associative sub-arrays merge recursively per key.
+ *   1) Associative sub-arrays merge recursively per key. An empty array merged
+ *      into one counts as an empty associative array and changes nothing.
  *   2) List (indexed) arrays are replaced entirely (no concatenation).
  *   3) Integer-key collisions are overwritten by the right-hand side.
  * - Deep normalization of config structures.
@@ -65,7 +66,11 @@ namespace CitOmni\Kernel;
  *   $r = \CitOmni\Kernel\Arr::mergeAssocLastWins($a, $b);
  *   // $r === ['http' => ['headers' => ['X' => 'a', 'Y' => 'b']], 'routes' => ['/c']]
  *
- *   // 2) Normalization of mixed objects/iterables:
+ *   // 2) An empty array keeps an associative array and empties a list:
+ *   $r = \CitOmni\Kernel\Arr::mergeAssocLastWins($a, ['http' => ['headers' => []], 'routes' => []]);
+ *   // $r === ['http' => ['headers' => ['X' => 'a']], 'routes' => []]
+ *
+ *   // 3) Normalization of mixed objects/iterables:
  *   $obj = (object)['db' => (object)['host' => 'localhost']];
  *   $it  = new \ArrayObject(['list' => [1, 2, 3]]);
  *   $n   = \CitOmni\Kernel\Arr::normalizeConfig(['o' => $obj, 'i' => $it]);
@@ -97,18 +102,23 @@ final class Arr {
 	 * - Associative keys:
 	 *   - If both $a[$k] and $b[$k] exist and are associative arrays
 	 *     (i.e. not lists), they are merged recursively using the same rules.
+	 *   - An empty array in $b counts as an empty associative array here: Merged
+	 *     into a non-empty associative array in $a, it changes nothing. An empty
+	 *     array is both an empty list and an empty map, and the value in $a decides
+	 *     which one it is.
 	 *   - This allows deep configuration overlays where nested associative
 	 *     structures can be selectively overridden.
 	 *
 	 * - Lists (numeric-indexed arrays):
 	 *   - If either side is detected as a list (array_is_list(...)), recursion
 	 *     is skipped and the right-hand value from $b replaces the left-hand
-	 *     value from $a entirely.
+	 *     value from $a entirely, except for the empty array above.
 	 *
 	 * - Scalars or mismatched types:
 	 *   - The value from $b always overwrites the value from $a.
 	 *   - This includes "empty" values such as null, false, 0, '' (empty string),
-	 *     or [] (empty array). An explicit empty override is therefore honored.
+	 *     or [] (empty array) over anything but an associative array. An explicit
+	 *     empty override is therefore honored.
 	 *
 	 * Examples:
 	 *   Scalars:
@@ -120,11 +130,14 @@ final class Arr {
 	 *   Lists:
 	 *     ['x' => [1,2]]    + ['x' => [3,4]]    => ['x' => [3,4]]
 	 *     ['x' => []]       + ['x' => [9]]      => ['x' => [9]]
+	 *     ['x' => [1,2]]    + ['x' => []]       => ['x' => []]
 	 *
 	 *   Assoc arrays:
 	 *     ['x' => ['a' => 1, 'b' => 2]]
 	 *     + ['x' => ['b' => 9, 'c' => 3]]
 	 *     => ['x' => ['a' => 1, 'b' => 9, 'c' => 3]]
+	 *     ['x' => ['a' => 1]] + ['x' => []]         => ['x' => ['a' => 1]]
+	 *     ['x' => []]         + ['x' => ['a' => 1]] => ['x' => ['a' => 1]]
 	 *
 	 *   Mixed types:
 	 *     ['x' => ['a' => 1]] + ['x' => 'foo']  => ['x' => 'foo']
@@ -152,8 +165,9 @@ final class Arr {
 				continue;
 			}
 
-			// Both sides associative arrays? Merge deeply.
-			if (\is_array($v) && \array_key_exists($k, $a) && \is_array($a[$k]) && !self::isList($a[$k]) && !self::isList($v)) {
+			// Both sides associative arrays? Merge deeply. An empty array on the right is an
+			// empty associative array here, so merging it leaves the left side as it is.
+			if (\is_array($v) && \array_key_exists($k, $a) && \is_array($a[$k]) && !self::isList($a[$k]) && ($v === [] || !self::isList($v))) {
 				$a[$k] = self::mergeAssocLastWins($a[$k], $v);
 			} else {
 				// For lists or scalars, replace entirely (last wins).

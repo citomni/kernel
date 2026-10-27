@@ -216,6 +216,7 @@ Recursive merge for associative arrays where the later side wins per key.
 Behavior:
 
 * associative arrays are merged recursively
+* under a string key, an empty array merged into an associative array changes nothing; anywhere else it replaces the earlier value
 * numeric arrays (lists) are replaced, not merged
 * integer keys are overwritten directly by the later side
 
@@ -420,6 +421,7 @@ For configuration and dispatch maps, merge behavior is:
 
 * deep associative merge
 * last wins
+* an empty array merged into an associative array changes nothing, so a source that declares a map as `[]` for other sources to fill can come before or after them
 
 Configuration supports shared provider and app layers before mode-specific overlays. There is no vendor `CFG_COMMON`; the vendor baseline is supplied by the selected mode package.
 
@@ -523,7 +525,7 @@ CLI commands are built from:
 3. `config/citomni_cli_commands.php`, if present
 4. `config/citomni_cli_commands.{env}.php`, if present
 
-A source removes an entry of an earlier source by setting it to `null`, like `'notice:schedule' => null` in `config/citomni_cli_commands.prod.php` for a command that a provider registers. The kernel drops `null` entries after the last merge, so a removed entry is missing from `$app->routes` or `$app->commands` and from the cache. A placeholder route under `'regex'` is removed the same way. Only whole entries are removed; a `null` field inside an entry stays as merged.
+A source removes an entry of an earlier source by setting it to `null`, like `'notice:schedule' => null` in `config/citomni_cli_commands.prod.php` for a command that a provider registers. The kernel drops `null` entries after the last merge, so a removed entry is missing from `$app->routes` or `$app->commands` and from the cache. A placeholder route under `'regex'` is removed the same way, and `'regex' => null` removes every placeholder route. Only whole entries are removed; a `null` field inside an entry stays as merged. An empty array removes nothing: `'regex' => []` keeps the placeholder routes of earlier sources.
 
 There are no common dispatch constants. `ROUTES_HTTP` and `COMMANDS_CLI` stay tied to their transport adapters.
 

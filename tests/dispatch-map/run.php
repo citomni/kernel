@@ -24,6 +24,7 @@ use CitOmni\Kernel\Tests\Fixtures\RegistryFixture;
  * Isolated suite for removing dispatch map entries: a source sets an entry of an
  * earlier source to null, and App drops it after the last merge, at the top level
  * of the route and command maps and among the placeholder routes under 'regex'.
+ * An empty 'regex' removes nothing.
  *
  * Every case writes the app's config files from scratch and starts without
  * var/cache, so each App builds its maps from the sources.
@@ -186,6 +187,15 @@ test('\'regex\' => null removes every placeholder route', static function (): vo
 
 	check(!\array_key_exists('regex', $routes), 'regex is not in the map');
 	check(isset($routes['/provider.html']), 'the exact provider route stays');
+});
+
+test('\'regex\' => [] removes no placeholder route', static function (): void {
+	writeConfig([
+		'providers' => [ProviderFixture::class],
+		'citomni_http_routes' => ['regex' => []],
+	]);
+
+	check(\array_keys(routes()['regex']) === ['/item/{id}.html', '/tag/{slug}.html'], 'both provider placeholder routes stay');
 });
 
 

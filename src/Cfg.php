@@ -56,7 +56,7 @@ namespace CitOmni\Kernel;
  *   $tz      = (string)($app->cfg->locale->timezone ?? 'UTC');
  *   $charset = (string)($app->cfg['locale']['charset'] ?? 'UTF-8'); // array syntax, same semantics
  *
- *   // still works even if 'mail' was merged in as an empty array:
+ *   // still works when 'mail' is an empty array:
  *   $mailCfg = $app->cfg->mail->toArray();               // []
  *
  * Capability hint:
@@ -173,9 +173,8 @@ final class Cfg implements \ArrayAccess, \IteratorAggregate, \Countable {
 	 *
 	 * Notes:
 	 * - Memoization means repeated access to the same nested node does not re-wrap.
-	 * - Deterministic "last wins" merge rules mean environment overlays can collapse
-	 *   nodes to empty arrays. Those still become valid Cfg nodes, so chaining like
-	 *   `$cfg->mail->toArray()` is always safe.
+	 * - An empty array is wrapped as a Cfg node even where a list is expected, so
+	 *   ->toArray() works on it. A list with entries is returned as a raw array.
 	 *
 	 * @param string $key Existing configuration key at this node.
 	 * @return mixed Wrapped Cfg node, raw array, or scalar depending on the stored value.

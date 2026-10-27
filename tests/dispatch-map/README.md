@@ -1,6 +1,6 @@
 # Dispatch map suite
 
-Isolated checks for removing entries from the route and command maps: a source sets an entry of an earlier source to `null`, and `\CitOmni\Kernel\App` drops it after the last merge. No database, no Composer autoloader, and no setup per session.
+Isolated checks for removing entries from the route and command maps: a source sets an entry of an earlier source to `null`, and `\CitOmni\Kernel\App` drops it after the last merge. An empty `'regex'` removes nothing. No database, no Composer autoloader, and no setup per session.
 
 ## Run
 
@@ -11,7 +11,7 @@ php tests/dispatch-map/run.php
 Expected result:
 
 ```
-7 passed, 0 failed
+8 passed, 0 failed
 ```
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a check fails.
@@ -26,7 +26,7 @@ Every case starts with `writeConfig()`: it removes `var/cache` and every config 
 
 ## Checks
 
-R marks a regression check: it fails against `App` as it was in v1.0.2.7, which kept `null` entries in the merged maps. The other check pins existing behavior.
+R marks a regression check. Against the kernel as it was in v1.0.2.7, which kept `null` entries in the merged maps and let `'regex' => []` replace the placeholder routes of earlier sources, every R check fails: `1 passed, 7 failed`. Against v1.0.2.9, which drops `null` entries, only the empty-`'regex'` check fails: `7 passed, 1 failed`. The other check pins existing behavior.
 
 | | Check | Covers |
 |---|---|---|
@@ -36,6 +36,7 @@ R marks a regression check: it fails against `App` as it was in v1.0.2.7, which 
 | | a null field inside an entry stays as merged | Only whole entries are dropped |
 | R | a null route removes an exact route, and a null entry under regex removes one placeholder route | Top-level routes and placeholder routes under `'regex'` |
 | R | 'regex' => null removes every placeholder route | `'regex'` itself is an entry |
+| R | 'regex' => [] removes no placeholder route | An empty group merges into the placeholder routes of earlier sources |
 | R | warmCache() writes both maps without the removed entries | The cached maps match the built ones |
 
 `php tests/run.php` runs every suite in the package.
