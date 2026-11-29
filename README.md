@@ -43,7 +43,7 @@ Those concerns belong in mode packages such as `citomni/http` and `citomni/cli`,
 
 ## Design goals
 
-CitOmni kernel is built around four priorities:
+CitOmni kernel is built around four priorities, in order. When they conflict, the earlier one wins:
 
 1. Determinism
 	- Boot order must be explicit and reviewable.
@@ -734,6 +734,7 @@ Transport-agnostic orchestration base.
 An operation:
 
 * is instantiated explicitly
+* has one public entry method, `execute(...)`, and optionally a side-effect-free `preflight(...)`
 * is SQL-free
 * may coordinate services and repositories
 * returns domain-shaped arrays, or void, never or a Generator where BaseOperation allows it
@@ -787,7 +788,7 @@ declare(strict_types=1);
 use App\Operation\PublishArticle;
 
 $operation = new PublishArticle($this->app);
-$result = $operation->run($input);
+$result = $operation->execute($articleId);
 ```
 
 Operations are instantiated explicitly with `new ...($this->app)`. They are not hidden behind container magic.
@@ -888,7 +889,7 @@ The kernel should not silently recover from structural mistakes that deserve to 
 
 ## Contributing
 
-* Code style: PHP 8.2+, PSR-4, tabs, K&R braces
+* Code style: PHP 8.5+, PSR-4, tabs, K&R braces
 * Keep vendor files side-effect free
 * Do not hide failures behind silent fallbacks
 * Prefer deterministic structure over cleverness
