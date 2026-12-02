@@ -99,13 +99,16 @@ citomni/kernel/
 ├── install/
 │   ├── manifest.php
 │   └── scaffold/
-│       └── config/
-│           ├── citomni_cfg.dev.php.stub
-│           ├── citomni_cfg.php.stub
-│           ├── citomni_cfg.prod.php.stub
-│           ├── citomni_cfg.stage.php.stub
-│           ├── providers.php.stub
-│           └── services.php.stub
+│       ├── config/
+│       │   ├── citomni_cfg.dev.php.stub
+│       │   ├── citomni_cfg.php.stub
+│       │   ├── citomni_cfg.prod.php.stub
+│       │   ├── citomni_cfg.stage.php.stub
+│       │   ├── providers.php.stub
+│       │   └── services.php.stub
+│       └── tests/
+│           ├── run.php.prod.stub
+│           └── run.php.stub
 ├── src/
 │   ├── App.php
 │   ├── Arr.php
@@ -695,6 +698,15 @@ Behavior:
 * otherwise it emits an HTML comment
 
 This is intentionally cheap and practical, not a profiling framework.
+
+## App test runner
+
+The kernel's scaffold manifest gives an app its `tests/run.php`. `citomni/installer` writes it like the app's other package-managed files, so the app does not commit it.
+
+* In `dev` and `stage`, it is the app runner from the [CitOmni testing guide](https://github.com/citomni/docs/blob/main/contribute/testing-guide.md#in-an-app): the app's suites, then the suites of the installed packages of the vendors that the app's optional `tests/vendors.php` lists, `citomni` without that file.
+* In `prod`, it runs no suite: it says why and exits with code 1.
+
+[Package suites](https://github.com/citomni/demo-app/blob/main/tests/README.md#package-suites) in citomni/demo-app describes the arguments and `tests/vendors.php`.
 
 ## Base classes shipped by the kernel
 

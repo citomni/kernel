@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 return [
 	'package' => 'citomni/kernel',
-	'version' => 1,
+	'version' => 2,
 	'files' => [
 		[
 			'target' => 'config/citomni_cfg.php',
@@ -52,6 +52,17 @@ return [
 			'source' => 'install/scaffold/config/providers.php.stub',
 			'type' => 'providers',
 			'policy' => 'create-only',
+		],
+
+		[
+			'target' => 'tests/run.php',
+			'type' => 'test-runner',
+			'policy' => 'managed',
+			'environments' => [
+				'dev' => ['source' => 'install/scaffold/tests/run.php.stub'],
+				'stage' => ['source' => 'install/scaffold/tests/run.php.stub'],
+				'prod' => ['source' => 'install/scaffold/tests/run.php.prod.stub'],
+			],
 		],
 	],
 	'gitignore' => [
