@@ -703,7 +703,7 @@ This is intentionally cheap and practical, not a profiling framework.
 
 The kernel's scaffold manifest gives an app its `tests/run.php`. `citomni/installer` writes it like the app's other package-managed files, so the app does not commit it.
 
-* In `dev` and `stage`, it is the app runner from the [CitOmni testing guide](https://github.com/citomni/docs/blob/main/contribute/testing-guide.md#in-an-app): the app's suites, then the suites of the installed packages of the vendors that the app's optional `tests/vendors.php` lists, `citomni` without that file.
+* In `dev` and `stage`, it hands over to the [runner of citomni/testing](https://github.com/citomni/testing#runner), which runs the app's suites and then those of its installed packages. The app has that package in `require-dev`; without it, the file says so and exits with code 1.
 * In `prod`, it runs no suite: it says why and exits with code 1.
 
 [Package suites](https://github.com/citomni/demo-app/blob/main/tests/README.md#package-suites) in citomni/demo-app describes the arguments and `tests/vendors.php`.
