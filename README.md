@@ -104,6 +104,7 @@ citomni/kernel/
 │       │   ├── citomni_cfg.php.stub
 │       │   ├── citomni_cfg.prod.php.stub
 │       │   ├── citomni_cfg.stage.php.stub
+│       │   ├── CONFIGURATION.md.stub
 │       │   ├── providers.php.stub
 │       │   └── services.php.stub
 │       └── tests/
@@ -483,6 +484,10 @@ Optional app overlays include:
 * `config/citomni_cli_cfg.{env}.php`
 * `config/services_http.php`
 * `config/services_cli.php`
+
+An app also has `config/CONFIGURATION.md`, which says what belongs in each of these files and in which order they merge. The kernel's scaffold manifest gives every app the same text: `citomni/installer` writes the file and updates it with the installed kernel, so the app neither edits nor commits it. Only [citomni/demo-app](https://github.com/citomni/demo-app/blob/main/config/CONFIGURATION.md) commits its copy, because that copy is the guide for config files.
+
+The text is in `install/scaffold/config/CONFIGURATION.md.stub`. It must not contain double braces: The installer reads them as a placeholder and fails on one that it does not know.
 
 ### Config
 

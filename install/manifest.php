@@ -53,6 +53,12 @@ return [
 			'type' => 'providers',
 			'policy' => 'create-only',
 		],
+		[
+			'target' => 'config/CONFIGURATION.md',
+			'source' => 'install/scaffold/config/CONFIGURATION.md.stub',
+			'type' => 'documentation',
+			'policy' => 'managed',
+		],
 
 		[
 			'target' => 'tests/run.php',
