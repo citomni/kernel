@@ -485,9 +485,9 @@ Optional app overlays include:
 * `config/services_http.php`
 * `config/services_cli.php`
 
-An app also has `config/CONFIGURATION.md`, which says what belongs in each of these files and in which order they merge. The kernel's scaffold manifest gives every app the same text: `citomni/installer` writes the file and updates it with the installed kernel, so the app neither edits nor commits it. Only [citomni/demo-app](https://github.com/citomni/demo-app/blob/main/config/CONFIGURATION.md) commits its copy, because that copy is the guide for config files.
+An app also has `config/CONFIGURATION.md`, a summary of what each of these files is for and which one wins. The kernel's scaffold manifest gives every app the same text: `citomni/installer` writes the file and updates it with the installed kernel, so the app neither edits nor commits it. The full guide for config files is [`config/README.md`](https://github.com/citomni/demo-app/blob/main/config/README.md) in citomni/demo-app.
 
-The text is in `install/scaffold/config/CONFIGURATION.md.stub`. It must not contain double braces: The installer reads them as a placeholder and fails on one that it does not know.
+The text is in `install/scaffold/config/CONFIGURATION.md.stub`. It fits on about one screen, and it keeps the facts that comments in the other config files refer to: the role of each file, the merge order of cfg, the precedence of services, and how a layer changes or removes a route or a command. It must not contain double braces: The installer reads them as a placeholder and fails on one that it does not know.
 
 ### Config
 
