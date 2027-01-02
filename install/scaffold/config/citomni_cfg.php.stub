@@ -134,7 +134,9 @@ return [
 	 * POLICY:
 	 * - Keep 'language' for HTML and i18n signals.
 	 * - Use 'icu_locale' for Intl/ICU date and number formatting.
-	 * - 'timezone' is the application default for time operations and formatting.
+	 * - 'timezone' is the zone of the app's local time: People read and type times
+	 *   in it, and a day begins at its midnight. It changes nothing about how times
+	 *   are stored: PHP and the database run in UTC, whatever it says.
 	 * - 'charset' is applied by the runtime where relevant.
 	 *
 	 * REQUIREMENTS:

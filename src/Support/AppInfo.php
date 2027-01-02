@@ -19,53 +19,21 @@ use CitOmni\Kernel\App;
 
 
 /**
- * AppInfo: Transport-independent introspection of the current CitOmni App and PHP runtime.
+ * AppInfo: Support class that takes a snapshot of an app and of its PHP process for diagnostics.
  *
- * AppInfo builds one authoritative, explicitly-sourced structured snapshot describing the
- * running CitOmni application together with the effective PHP process. It is the shared data
- * source for HTTP and CLI application-information adapters, so both transports observe
- * identical data collection and identical secret-masking behavior.
+ * It is one source for the adapters of every mode, so that a page and a command tell the same and
+ * mask the same secrets. A snapshot tells what is in effect: the cfg and the dispatch maps that the
+ * App holds, also when they come from a cache and their sources have changed since, and the
+ * settings of PHP as the process has them, so that a difference from cfg shows. A fresh build of
+ * the cfg of an environment tells what an App would get now, not what a running one has. Who may
+ * see a snapshot, with or without its secrets, and how it is shown, is for the caller to decide.
  *
- * The snapshot separates two intentionally distinct concepts:
- * - Runtime truth: values actually in effect for this process (the active cfg held by this
- *   App instance, the effective PHP timezone/charset/ICU locale, and the dispatch maps held
- *   by this App instance).
- * - Configuration projection: fresh cfg builds via App::buildConfig() for known environments.
- *   They describe what buildConfig() would produce now - not what another already-running
- *   dev/stage/prod process currently has loaded.
- *
- * Behavior:
- * - Active `cfg` comes from $app->cfg->toArray() and represents the configuration held by
- *   this App instance, even when it was materialized from a cfg cache and the source files
- *   have since changed. `cfg` is never replaced by a fresh buildConfig() result.
- * - Optional `cfg_by_env` values are fresh projections from App::buildConfig('dev'|'stage'|'prod').
- * - `runtime` reports effective PHP values (timezone, charset, ICU locale) read from the live
- *   process, deliberately independent of their configured cfg counterparts, so that a
- *   configuration/runtime mismatch remains detectable.
- * - Secret masking is owned here and applied uniformly to `cfg` and (when included) `cfg_by_env`.
- *   A secret-like key redacts its scalar value; a secret-like container key redacts all scalar
- *   descendants while preserving the nested key structure. Authorization to request unredacted
- *   output is NOT owned here; the caller decides whether it may pass $unredacted = true.
- *
- * Notes:
- * - App-aware Support helper, not a service-map singleton; instantiated explicitly by callers.
- * - No presentation, no authorization, no persistence, no SQL, no network IO, no subprocesses,
- *   no filesystem discovery, no logging, and no transport output. The only config-file loading
- *   is whatever App::buildConfig() encapsulates when environment projections are requested.
- * - Reads only public App contracts: $app->cfg, $app->routes, $app->commands, $app->buildConfig().
- *   No reflection, no private App state access, and no mutation of App, cfg, routes, or commands.
- * - The snapshot is stable in structure and ordering (e.g. packages are sorted by name), but it
- *   is not value-deterministic across calls: clock, memory, and elapsed-time fields reflect the
- *   moment of the call by design.
- * - Failures from required Kernel contracts (Cfg, App::buildConfig()) are allowed to propagate;
- *   a broken configuration build is meaningful diagnostic failure, not an empty snapshot.
- *
- * Typical usage:
- *   $appInfo  = new AppInfo($this->app);
- *   $snapshot = $appInfo->snapshot();
- *
- *   // Privileged caller, having already authorized the request itself:
- *   $full = $appInfo->snapshot(unredacted: true, includeEnvironmentConfigs: true);
+ * Rules:
+ * - Read App through its public members, and change nothing in it.
+ * - Tell only what the process knows by itself: no network, no subprocess and no search of the disk.
+ * - Take a setting of PHP from the process, never from cfg.
+ * - Mask the secrets in every cfg, unless the caller asks for them.
+ * - Let an exception of App or Cfg pass: That a cfg cannot be built is an answer too.
  */
 final class AppInfo {
 
@@ -131,44 +99,31 @@ final class AppInfo {
 	// ----------------------------------------------------------------
 
 	/**
-	 * Build a stable, explicitly-sourced structured snapshot of the current App and PHP runtime.
-	 *
-	 * Returns one associative array with these top-level keys:
-	 * - citomni:    ['environment' => string|null] - CITOMNI_ENVIRONMENT, or null when undefined.
-	 * - app:        ['name']                       - app identity from cfg.identity.app_name.
-	 * - runtime:    Effective PHP process values (hostname, datetime_local, datetime_utc,
-	 *               php_version, timezone, default_charset, icu_locale). Read from the process,
-	 *               not from cfg. datetime_local and datetime_utc share one observation instant.
-	 * - metrics:    Cheap local metrics (time_s, memory_usage_current_kb, memory_usage_peak_kb,
-	 *               included_files_count, routes_count, commands_count). time_s is null when
-	 *               CITOMNI_START_NS is undefined.
-	 * - opcache:    ['enabled','validate_timestamps'] - from local INI only, tri-state. Each is
-	 *               null when its directive is unavailable. 'enabled' reflects the active SAPI:
-	 *               under the CLI SAPI it follows opcache.enable_cli, and is null when the master
-	 *               switch is on but the CLI switch cannot be read.
-	 * - packages:   Installed Composer packages keyed by name, each ['version','ref'],
-	 *               deterministically sorted by package name. Empty array when
-	 *               Composer\InstalledVersions is unavailable.
-	 * - cfg:        Active App configuration ($app->cfg->toArray()); secret-masked unless $unredacted.
-	 * - routes:     The route dispatch map held by this App instance ($app->routes).
-	 * - commands:   The command dispatch map held by this App instance ($app->commands).
-	 * - cfg_by_env: Present only when $includeEnvironmentConfigs is true. Fresh projections for
-	 *               'dev', 'stage', and 'prod' via App::buildConfig($env); masked unless
-	 *               $unredacted. Omitted entirely otherwise (never null or a placeholder).
+	 * Take a snapshot of the App and of the PHP process.
 	 *
 	 * Behavior:
-	 * - Active `cfg` is runtime truth and is never substituted by a fresh buildConfig() result.
-	 * - Secret masking applies identically to `cfg` and, when included, `cfg_by_env`.
-	 * - $unredacted only toggles masking; it never grants authorization (the caller decides).
+	 * - citomni: environment is CITOMNI_ENVIRONMENT, or null when it is not defined.
+	 * - app: name is cfg identity.app_name, or null without it.
+	 * - runtime: The host, the version of PHP and its settings, and the current time. datetime_utc
+	 *   and datetime_local are the same moment in ISO 8601. timezone is the one that PHP has, and
+	 *   timezone_local that of the app, which datetime_local is in.
+	 * - metrics: The memory in KB, the number of included files, routes and commands, and time_s,
+	 *   the seconds since CITOMNI_START_NS, or null when it is not defined.
+	 * - opcache: Whether OPcache is enabled in this process, and whether it checks the timestamps of
+	 *   files; null for what PHP does not tell.
+	 * - packages: The packages that Composer has installed, sorted by name; none without
+	 *   Composer\InstalledVersions.
+	 * - cfg, routes and commands: What the App holds.
+	 * - cfg_by_env: A fresh build of the cfg of dev, stage and prod. Left out unless it is asked for.
 	 *
-	 * Notes:
-	 * - No transport output, no authorization, no App/cfg mutation.
-	 * - Failures from App::buildConfig() (environment projections) propagate to the caller.
+	 * Typical usage:
+	 *   $snapshot = (new AppInfo($this->app))->snapshot();
 	 *
-	 * @param  bool  $unredacted                 Skip secret masking of cfg values when true.
-	 * @param  bool  $includeEnvironmentConfigs  Include fresh dev/stage/prod cfg projections when true.
-	 * @return array<string,mixed>               The structured application/runtime snapshot.
-	 * @throws \RuntimeException                 Propagated from App::buildConfig() when an environment cfg cannot be built.
+	 * @param  bool  $unredacted  True for cfg and cfg_by_env with their secrets; only for a caller that may see them.
+	 * @param  bool  $includeEnvironmentConfigs  True for cfg_by_env.
+	 * @return array{citomni:array{environment:?string},app:array{name:?string},runtime:array<string,?string>,metrics:array<string,int|float|null>,opcache:array<string,?bool>,packages:array<string,array{version:string,ref:?string}>,cfg:array<string,mixed>,routes:array<string,mixed>,commands:array<string,mixed>,cfg_by_env?:array<string,array<string,mixed>>}
+	 * @throws \DateInvalidTimeZoneException  When cfg locale.timezone is not a valid timezone.
+	 * @throws \RuntimeException  When the cfg of an environment cannot be built.
 	 */
 	public function snapshot(bool $unredacted = false, bool $includeEnvironmentConfigs = false): array {
 
@@ -213,28 +168,23 @@ final class AppInfo {
 	// ----------------------------------------------------------------
 
 	/**
-	 * Collect effective PHP runtime values as observed on the live process.
+	 * Collect the host, the version and the settings of PHP, and the current time in UTC and in the app's timezone.
 	 *
-	 * These are deliberately the effective runtime values, not the configured cfg values:
-	 * timezone via date_default_timezone_get(), charset via ini_get('default_charset'), and
-	 * ICU locale via Locale::getDefault(). The configured counterparts remain available in cfg.
-	 *
-	 * datetime_local and datetime_utc are formatted from a single captured timestamp so they
-	 * describe the same observation instant even if the wall clock crosses a second boundary.
-	 *
-	 * @return array<string,string|null>
+	 * @return array{hostname:?string,datetime_local:string,datetime_utc:string,php_version:string,timezone:string,timezone_local:string,default_charset:?string,icu_locale:?string}  null for what PHP does not tell.
+	 * @throws \DateInvalidTimeZoneException  When cfg locale.timezone is not a valid timezone.
 	 */
 	private function collectRuntime(): array {
-		$hostname  = \gethostname();
-		$charset   = \ini_get('default_charset');
-		$timestamp = \time();
+		$hostname = \gethostname();
+		$charset  = \ini_get('default_charset');
+		$now      = (new LocalTime($this->app))->now();
 
 		return [
 			'hostname'        => ($hostname === false || $hostname === '') ? null : $hostname,
-			'datetime_local'  => \date('c', $timestamp),
-			'datetime_utc'    => \gmdate('c', $timestamp),
+			'datetime_local'  => $now->format('c'),
+			'datetime_utc'    => \gmdate('c', $now->getTimestamp()),
 			'php_version'     => \PHP_VERSION,
 			'timezone'        => \date_default_timezone_get(),
+			'timezone_local'  => $now->getTimezone()->getName(),
 			'default_charset' => ($charset === false || $charset === '') ? null : $charset,
 			'icu_locale'      => \class_exists(\Locale::class) ? \Locale::getDefault() : null,
 		];

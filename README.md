@@ -16,6 +16,8 @@ The kernel provides:
 - `Cfg` as a strict, deep, read-only configuration wrapper
 - `Arr` for deterministic array normalization and merge helpers
 - `Mode` for execution-mode selection
+- `Runtime` for the settings of the PHP process, UTC as its timezone among them
+- `LocalTime` for the local time of the app, such as the date of today and a time that a person typed
 - thin abstract base classes for:
 	- `BaseController`
 	- `BaseCommand`
@@ -84,70 +86,13 @@ In real applications, `citomni/kernel` is normally used together with one or bot
 
 ## Package structure
 
-Current package structure:
-
-```text
-citomni/kernel/
-├── .gitattributes
-├── .gitignore
-├── composer.json
-├── CONVENTIONS.md
-├── LICENSE
-├── NOTICE
-├── README.md
-├── TRADEMARKS.md
-├── install/
-│   ├── manifest.php
-│   └── scaffold/
-│       ├── config/
-│       │   ├── citomni_cfg.dev.php.stub
-│       │   ├── citomni_cfg.php.stub
-│       │   ├── citomni_cfg.prod.php.stub
-│       │   ├── citomni_cfg.stage.php.stub
-│       │   ├── CONFIGURATION.md.stub
-│       │   ├── providers.php.stub
-│       │   └── services.php.stub
-│       └── tests/
-│           ├── run.php.prod.stub
-│           └── run.php.stub
-├── src/
-│   ├── App.php
-│   ├── Arr.php
-│   ├── Cfg.php
-│   ├── Mode.php
-│   ├── Runtime.php
-│   ├── Command/
-│   │   ├── ArgvParser.php
-│   │   ├── BaseCommand.php
-│   │   └── HelpFormatter.php
-│   ├── Controller/
-│   │   └── BaseController.php
-│   ├── Operation/
-│   │   └── BaseOperation.php
-│   ├── Repository/
-│   │   └── BaseRepository.php
-│   ├── Service/
-│   │   └── BaseService.php
-│   └── Support/
-│       └── AppInfo.php
-└── tests/
-    ├── bootstrap.php
-    ├── run.php
-    ├── app-cache/
-    │   ├── README.md
-    │   └── run.php
-    ├── arr/
-    │   ├── README.md
-    │   └── run.php
-    ├── cfg/
-    │   ├── README.md
-    │   └── run.php
-    └── Fixtures/
-        ├── BackedEnumFixture.php
-        ├── PureEnumFixture.php
-        ├── RegistryFixture.php
-        └── TraversableEnumFixture.php
-```
+| Folder | Holds |
+|---|---|
+| `src/` | The classes that boot an app: `App`, `Cfg`, `Arr`, `Mode` and `Runtime` |
+| `src/Command/`, `src/Controller/`, `src/Operation/`, `src/Repository/`, `src/Service/` | The base class of each layer, and the parser and the help text of a command's arguments |
+| `src/Support/` | Classes that take an App: `LocalTime`, and `AppInfo`, a snapshot of the app for diagnostics |
+| `install/` | The scaffold manifest, and the config files and the test runner that it gives an app |
+| `tests/` | One folder for each suite, with a `README.md` that says what it covers |
 
 PSR-4 autoload root:
 
@@ -682,6 +627,60 @@ $removed = $app->clearCache();
 
 `citomni/cli` exposes both methods as the `cache:warm` and `cache:clear` commands, including the HTTP caches.
 
+## Time
+
+An app has two kinds of time:
+
+* A **moment** is a point in time, such as when an article was published. PHP runs in UTC in every mode, a `datetime` column holds a moment in UTC, and [`citomni/infrastructure`](https://github.com/citomni/infrastructure) runs the session of the `db` service in UTC.
+* A **local time** is what a clock on the wall shows, such as when a concert begins. A column whose name ends in `_local` holds one as it was typed, and no code converts it. The same goes for a date without a time of day, such as a due date, in a `date` column.
+
+`locale.timezone` in cfg is the zone of the app's local time: People read and type times in it, and a day begins at its midnight. Without the key, it is UTC. It decides nothing about how a moment is stored: `Runtime::configure()`, which the kernel of each mode calls at boot, gives PHP UTC whatever the key says, and throws a `RuntimeException` when it names no timezone.
+
+PHP's own functions are therefore right for a stored moment: `new \DateTimeImmutable($article['published_at'])` reads it, and `\date('Y-m-d H:i:s')` is the current one as a column holds it. They are wrong for what a person reads or types, which has two homes:
+
+* Templates show a time with the helpers of [`citomni/http`](https://github.com/citomni/http): `$dt()` shows a moment in the app's local time, and `$dtLocal()` a `_local` value as it was typed.
+* All other code uses `\CitOmni\Kernel\Support\LocalTime`.
+
+### `LocalTime`
+
+| Call | Result |
+|---|---|
+| `now()` | The current time, as a `\DateTimeImmutable` in the app's timezone |
+| `today()` | The date of today, such as `2026-12-24`, to compare with a `date` column |
+| `nowLocal()` | The current local time, such as `2026-12-24 08:00:00`, to compare with a `_local` column, for which `NOW()` is wrong |
+| `parse($input, $stored = null)` | The moment that a typed date and time means, as a `\DateTimeImmutable` in the app's timezone, or `null` when it means none |
+| `toInput($stored)` | A stored moment as the value of an `input type="datetime-local"`, such as `2026-12-24T08:00`, and `''` for `null` |
+
+A form shows a stored moment and reads it back. This is an app in `Europe/Copenhagen`, where the clocks are one hour ahead of UTC in the winter:
+
+```php
+use CitOmni\Kernel\Support\LocalTime;
+
+$localTime = new LocalTime($this->app);
+
+// The column has 2026-12-24 07:00:59, and the field shows 2026-12-24T08:00.
+$value = $localTime->toInput($article['publish_at']);
+
+// When the form comes back, give parse() the moment that the field showed as well.
+$publishAt = $localTime->parse($input['publish_at'], $article['publish_at']);
+```
+
+`null` means that the text is no date with a time of day, or one that does not exist, so the form is shown again with an error. An empty text gives `null` as well, so check an optional field for it first. A Repository converts an object to UTC before it stores it, because the moment of a typed time is in the app's timezone:
+
+```php
+$publishAt->setTimezone(new \DateTimeZone('UTC'))->format(LocalTime::FORMAT);
+```
+
+Three rules hold when the clocks change:
+
+* When they go back, an hour comes twice. A typed time in that hour is the first of the two moments.
+* When they go forward, an hour does not come at all. `parse()` refuses a time in it.
+* A field that comes back as it was shown keeps the stored moment, also when it is the second of two, and with the seconds that the field does not show. A form that is saved without a change therefore moves no time. This is what the second argument of `parse()` is for.
+
+Leave every typed time to `parse()`: PHP's own functions do not agree on which moment is meant in the hour that comes twice, and turn a time in the hour that does not come into another one.
+
+Add a duration to a time in UTC, such as `new \DateTimeImmutable('+30 minutes')`, and not to `now()`. On an object in a timezone that changes its clocks, `modify()` moves the reading of the clocks: That is right for the same time tomorrow, but half an hour becomes one and a half when they go back in the meantime.
+
 ## Dev helpers
 
 ### `vardumpServices()`
@@ -899,8 +898,19 @@ Typical failure cases include:
 * unknown service ids
 * failed cache writes or removals
 * unknown config keys
+* a `locale.timezone` that names no timezone
 
 The kernel should not silently recover from structural mistakes that deserve to be fixed.
+
+## Testing
+
+```bash
+php tests/run.php
+```
+
+The suites run on `src/` and load no other package. Their [runner](https://github.com/citomni/testing#runner) is in citomni/testing, which `tests/run.php` finds through the environment variable `CITOMNI_TEST_VENDOR`: It names a directory that holds packages as `<vendor>/<name>`, such as the `vendor/` of an app. Without it, `tests/run.php` fails, but a suite still runs alone, such as `php tests/local-time/run.php`. The `README.md` of each suite has its expected totals.
+
+In an app that installs the package from a source checkout, `php tests/run.php citomni/kernel` runs the same suites.
 
 ---
 

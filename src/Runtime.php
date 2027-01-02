@@ -16,61 +16,58 @@ declare(strict_types=1);
 namespace CitOmni\Kernel;
 
 /**
- * Process-global runtime configuration derived from application config.
+ * Runtime: Process-wide PHP settings of an app, the same in every mode.
  *
- * Sets timezone, default charset, and ICU locale based on cfg values.
- * This is not part of App because these are process-global PHP runtime
- * mutations, not application state. Each Kernel (Http, Cli) calls
- * configure() explicitly after constructing the App instance.
+ * Gives PHP its timezone, its default charset and its ICU locale. They belong to the process and
+ * not to an App, so the kernel of each mode must apply them, once it has built its App. Whether a
+ * mode needs the intl extension is for that kernel to check, and the local time of the app belongs
+ * to LocalTime.
  *
- * Behavior:
- * - Timezone: sets date_default_timezone_set() from cfg.locale.timezone (default: 'UTC').
- * - Charset: sets ini default_charset from cfg.locale.charset (default: 'UTF-8').
- * - ICU locale: sets \Locale::setDefault() from cfg.locale.icu_locale (default: 'en_US')
- *   only when the intl extension is available. This is best-effort configuration,
- *   not requirement enforcement. Mode-specific Kernels are responsible for asserting
- *   hard intl requirements (Http\Kernel requires intl; Cli\Kernel does not).
- *
- * Notes:
- * - All three settings are idempotent: calling configure() multiple times with
- *   the same cfg produces the same result with no additional side effects.
- * - Fail-fast on invalid timezone or charset values.
- *
- * Typical usage:
- *   $app = new App($configDir, Mode::HTTP);
- *   Runtime::configure($app->cfg);
- *
- * @throws \RuntimeException  On invalid timezone, failed charset, or invalid ICU locale.
+ * Rules:
+ * - Let the settings follow from cfg alone, so that applying the same cfg again changes nothing.
+ * - Run PHP in UTC, whatever cfg says.
+ * - Fail on a value that PHP refuses, and never put another one in its place.
  */
 final class Runtime {
 
 	/**
-	 * Apply process-global runtime settings from application config.
+	 * Apply the process-wide PHP settings of an app.
+	 *
+	 * PHP gets UTC in every app, so that a time without a timezone is the same moment wherever the
+	 * code runs. cfg locale.timezone is the zone in which people read and type times. It is only
+	 * checked here, so that a wrong name fails at boot and not where the first time is shown.
 	 *
 	 * Behavior:
-	 * - Timezone and charset are enforced (fail-fast on invalid values).
-	 * - ICU locale is best-effort: set when intl is available, skipped otherwise.
-	 *   If the calling Kernel requires intl, it must assert that independently.
+	 * - PHP's default timezone becomes UTC, also when the method throws.
+	 * - The default charset becomes cfg locale.charset, or UTF-8 without it.
+	 * - The ICU locale becomes cfg locale.icu_locale, or en_US without it, when the intl extension
+	 *   is loaded. Without the extension, it is left out.
 	 *
-	 * @param  Cfg  $cfg  The merged application configuration.
+	 * @param  Cfg  $cfg  Merged cfg of the app.
 	 * @return void
-	 * @throws \RuntimeException  On invalid timezone, failed charset, or invalid ICU locale.
+	 * @throws \RuntimeException  When cfg locale.timezone is not the name of a timezone, such as Europe/Copenhagen, or PHP refuses the charset or the ICU locale.
+	 * @see \CitOmni\Kernel\Support\LocalTime  The times of cfg locale.timezone.
 	 */
 	public static function configure(Cfg $cfg): void {
 
-		// -- 1. Timezone -----------------------------------------------
-		$tz = (string)($cfg->locale->timezone ?? 'UTC');
-		if (!@date_default_timezone_set($tz)) {
-			throw new \RuntimeException('Invalid timezone: ' . $tz);
+		// -- 1. Timezone -------------------------------------------------
+		// PHP itself says which names are valid: date_default_timezone_set() refuses an offset and an
+		// abbreviation such as CEST. DateTimeZone takes both, and ICU then fails on them.
+		$timezone = (string)($cfg->locale->timezone ?? 'UTC');
+		$isValid = @\date_default_timezone_set($timezone);
+		\date_default_timezone_set('UTC');
+
+		if (!$isValid) {
+			throw new \RuntimeException('Invalid timezone: ' . $timezone);
 		}
 
-		// -- 2. Default charset ----------------------------------------
+		// -- 2. Default charset ------------------------------------------
 		$charset = (string)($cfg->locale->charset ?? 'UTF-8');
-		if (!@ini_set('default_charset', $charset) || \ini_get('default_charset') !== $charset) {
+		if (!@\ini_set('default_charset', $charset) || \ini_get('default_charset') !== $charset) {
 			throw new \RuntimeException('Failed to set default charset to ' . $charset);
 		}
 
-		// -- 3. ICU locale (best-effort; skip if intl not available) -----
+		// -- 3. ICU locale -----------------------------------------------
 		if (\class_exists(\Locale::class)) {
 			$icu = (string)($cfg->locale->icu_locale ?? 'en_US');
 			try {
@@ -80,4 +77,6 @@ final class Runtime {
 			}
 		}
 	}
+
+
 }

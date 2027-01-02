@@ -24,6 +24,9 @@
 	"require": {
 		"php": "^8.5"
 	},
+	"require-dev": {
+		"citomni/testing": "^1.0@dev"
+	},
 	"autoload": {
 		"psr-4": {
 			"CitOmni\\Kernel\\": "src/"
@@ -46,6 +49,9 @@
 		"citomni/cli": "CLI runtime: Kernel+command runner with the same deterministic boot",
 		"citomni/infrastructure": "Shared infra services (db, log, mail, txt) for HTTP & CLI",
 		"citomni/authenticate": "User accounts, login, registration, password lifecycle, MFA, trusted devices, and member profile flows."
+	},
+	"conflict": {
+		"citomni/http": "<1.0.6.4"
 	},
 	"support": {
 		"issues": "https://github.com/citomni/kernel/issues",
