@@ -18,6 +18,7 @@ The kernel provides:
 - `Mode` for execution-mode selection
 - `Runtime` for the settings of the PHP process, UTC as its timezone among them
 - `LocalTime` for the local time of the app, such as the date of today and a time that a person typed
+- `Moment` for a stored time that a program reads, such as in JSON
 - thin abstract base classes for:
 	- `BaseController`
 	- `BaseCommand`
@@ -91,6 +92,7 @@ In real applications, `citomni/kernel` is normally used together with one or bot
 | `src/` | The classes that boot an app: `App`, `Cfg`, `Arr`, `Mode` and `Runtime` |
 | `src/Command/`, `src/Controller/`, `src/Operation/`, `src/Repository/`, `src/Service/` | The base class of each layer, and the parser and the help text of a command's arguments |
 | `src/Support/` | Classes that take an App: `LocalTime`, and `AppInfo`, a snapshot of the app for diagnostics |
+| `src/Util/` | Pure functions, which take no App: `Moment` |
 | `install/` | The scaffold manifest, and the config files and the test runner that it gives an app |
 | `tests/` | One folder for each suite, with a `README.md` that says what it covers |
 
@@ -641,6 +643,8 @@ PHP's own functions are therefore right for a stored moment: `new \DateTimeImmut
 * Templates show a time with the helpers of [`citomni/http`](https://github.com/citomni/http): `$dt()` shows a moment in the app's local time, and `$dtLocal()` a `_local` value as it was typed.
 * All other code uses `\CitOmni\Kernel\Support\LocalTime`.
 
+A program that reads a stored moment outside the database, such as the client of a JSON route, cannot tell from the text of the column that it is in UTC. So a moment leaves the app in the form that `\CitOmni\Kernel\Util\Moment` writes, which says so.
+
 ### `LocalTime`
 
 | Call | Result |
@@ -680,6 +684,29 @@ Three rules hold when the clocks change:
 Leave every typed time to `parse()`: PHP's own functions do not agree on which moment is meant in the hour that comes twice, and turn a time in the hour that does not come into another one.
 
 Add a duration to a time in UTC, such as `new \DateTimeImmutable('+30 minutes')`, and not to `now()`. On an object in a timezone that changes its clocks, `modify()` moves the reading of the clocks: That is right for the same time tomorrow, but half an hour becomes one and a half when they go back in the meantime.
+
+### `Moment`
+
+`Moment::iso($stored)` writes the value of a `datetime` column in ISO 8601, with the `Z` that stands for UTC:
+
+| The column returns | `Moment::iso()` gives |
+|---|---|
+| `2026-12-24 07:00:00` | `2026-12-24T07:00:00Z` |
+| `2026-12-24 07:00:00.123456`, as a `datetime(6)` does | `2026-12-24T07:00:00.123456Z` |
+| `null` | `null` |
+
+```php
+use CitOmni\Kernel\Util\Moment;
+
+$this->app->response->json([
+	'title'        => $article['title'],
+	'published_at' => Moment::iso($article['published_at']),
+]);
+```
+
+Any other text throws an `\InvalidArgumentException`. PHP's own functions read an empty text as the current time and `2026-02-30 07:00:00` as 2 March, so without the exception, a wrong value would leave the app as a time that looks right.
+
+The value of a `_local` column has the same form, but is a local time and no moment. `Moment::iso()` cannot tell the two apart, so never give it one: The `Z` would be false.
 
 ## Dev helpers
 
