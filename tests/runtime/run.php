@@ -91,6 +91,16 @@ test('A cfg locale.timezone that names no timezone fails, and leaves PHP in UTC'
 	}
 });
 
+test('A cfg locale.timezone that is no text fails in the same way', static function (): void {
+	// App makes a Cfg node of an associative array, and leaves a list as it is.
+	foreach ([['name' => 'Europe/Copenhagen'], ['Europe/Copenhagen'], false, 1] as $timezone) {
+		$what = \json_encode($timezone);
+		$e = expectThrows(\RuntimeException::class, static fn() => Runtime::configure(app(['timezone' => $timezone])->cfg), $what);
+		check(\preg_match('/^Invalid timezone: \S+ in cfg locale\.timezone$/', $e->getMessage()) === 1, $what . ': message: ' . $e->getMessage());
+		check(\date_default_timezone_get() === 'UTC', $what . ': PHP is in ' . \date_default_timezone_get());
+	}
+});
+
 test('The default charset follows cfg, and is UTF-8 without it', static function (): void {
 	Runtime::configure(app(['charset' => 'ISO-8859-1'])->cfg);
 	check(\ini_get('default_charset') === 'ISO-8859-1', 'with cfg: ' . \ini_get('default_charset'));

@@ -52,13 +52,14 @@ final class Runtime {
 
 		// -- 1. Timezone -------------------------------------------------
 		// PHP itself says which names are valid: date_default_timezone_set() refuses an offset and an
-		// abbreviation such as CEST. DateTimeZone takes both, and ICU then fails on them.
-		$timezone = (string)($cfg->locale->timezone ?? 'UTC');
-		$isValid = @\date_default_timezone_set($timezone);
+		// abbreviation such as CEST. DateTimeZone takes both, and ICU then fails on them. Checked and
+		// not cast, because PHP fails or warns when it casts an array, and it is not in UTC yet.
+		$timezone = $cfg->locale->timezone ?? 'UTC';
+		$isValid = \is_string($timezone) && @\date_default_timezone_set($timezone);
 		\date_default_timezone_set('UTC');
 
 		if (!$isValid) {
-			throw new \RuntimeException('Invalid timezone: ' . $timezone);
+			throw new \RuntimeException('Invalid timezone: ' . (\is_string($timezone) ? $timezone : \get_debug_type($timezone) . ' in cfg locale.timezone'));
 		}
 
 		// -- 2. Default charset ------------------------------------------

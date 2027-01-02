@@ -11,13 +11,13 @@ php tests/runtime/run.php
 Expected result:
 
 ```
-5 passed, 0 failed
+6 passed, 0 failed
 ```
 
 Without the intl extension, the check of the ICU locale is skipped:
 
 ```
-4 passed, 0 failed, 1 skipped
+5 passed, 0 failed, 1 skipped
 ```
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a check fails.
@@ -32,12 +32,13 @@ PHP is in `Asia/Kathmandu` before each case, as it can be from `date.timezone` i
 
 ## Checks
 
-R marks a regression check. Against the kernel as it was in `1c8b52d`, which gave PHP the timezone of cfg `locale.timezone`, every R check fails: `2 passed, 3 failed`. The other checks pin existing behavior.
+R marks a regression check. Against the kernel as it was in `1c8b52d`, which gave PHP the timezone of cfg `locale.timezone`, every R check fails: `2 passed, 4 failed`. The check of a value that is no text also fails against `7f427f3`, which cast the value before it put PHP in UTC: `5 passed, 1 failed`. The other checks pin existing behavior.
 
 | | Check | Covers |
 |---|---|---|
 | R | PHP runs in UTC in both modes, whatever cfg locale.timezone is | HTTP and CLI, with a timezone, with `UTC`, with `null` and without the key |
 | R | A cfg locale.timezone that names no timezone fails, and leaves PHP in UTC | An unknown name, an abbreviation, an offset and an empty text; the message |
+| R | A cfg locale.timezone that is no text fails in the same way | An associative array, a list, a boolean and a number; the message, which names the cfg key, and the timezone that PHP is left in |
 | | The default charset follows cfg, and is UTF-8 without it | `default_charset` of PHP |
 | | The ICU locale follows cfg, and is en_US without it | `\Locale::getDefault()`. Skipped without the intl extension. |
 | R | AppInfo tells the timezone of PHP and that of the app, and one moment in both | `timezone`, `timezone_local`, `datetime_utc` and `datetime_local`, before and after boot, and without `locale.timezone` |
